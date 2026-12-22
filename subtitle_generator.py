@@ -2783,6 +2783,8 @@ class SubtitleApp:
         self.missing = load_libraries()
         if ok and not self._required_missing():
             self.ffmpeg = find_ffmpeg()
+            if self.ffmpeg and self.player is None:  # couldn't be made at startup, without FFmpeg
+                self.player = Player(self.ffmpeg)
             self.has_gpu = gpu_present()
             self.device_cb.config(values=[CPU_DEVICE] + ([GPU_DEVICE] if self.has_gpu else []))
             if not self.dnd:
