@@ -27,6 +27,7 @@ Run:
 """
 
 import hashlib
+import html
 import os
 import queue
 import re
@@ -517,13 +518,16 @@ def to_srt(caps):
 
 
 def to_vtt(caps):
-    return "WEBVTT\n\n" + "\n".join(f"{fmt_ts(c['start'], '.')} --> {fmt_ts(c['end'], '.')}\n{c['text']}\n"
+    """WebVTT is a markup format: & < > in the text are written as &amp; &lt; &gt;."""
+    return "WEBVTT\n\n" + "\n".join(f"{fmt_ts(c['start'], '.')} --> {fmt_ts(c['end'], '.')}\n"
+                                    f"{html.escape(c['text'], quote=False)}\n"
                                     for c in caps)
 
 
 def parse_subtitles(text):
     """Captions from an .srt or .vtt file's text."""
     text = text.lstrip("\ufeff").replace("\r\n", "\n").replace("\r", "\n")
+    vtt = text.startswith("WEBVTT")
     caps = []
     for block in re.split(r"\n\s*\n", text):
         lines = [l for l in block.split("\n") if l.strip()]
@@ -535,6 +539,8 @@ def parse_subtitles(text):
                 except ValueError:
                     break
                 body = "\n".join(re.sub(r"<[^>]+>", "", l) for l in lines[k + 1:]).strip()
+                if vtt:
+                    body = html.unescape(body)
                 if body:
                     caps.append(dict(start=start, end=max(end, start + 0.1), text=body))
                 break
