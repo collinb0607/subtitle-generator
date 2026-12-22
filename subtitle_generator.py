@@ -1952,6 +1952,7 @@ class SubtitleApp:
         self.video_photo = None
         self._setting_preset = False
         self._refresh_job = None
+        self._tick_job = None  # the player's next redraw, while it's playing
         self.has_gpu = gpu_present() if not self.missing else False
         self._pump_ui()
         threading.Thread(target=self._preview_worker, daemon=True).start()
@@ -2595,6 +2596,11 @@ class SubtitleApp:
         self._request_preview()
 
     def _tick(self):
+        """Draw what's due, then schedule the next redraw. Only one is ever waiting: starting
+        again (a seek, another caption) replaces it instead of adding a second loop."""
+        if self._tick_job:
+            self.root.after_cancel(self._tick_job)
+            self._tick_job = None
         p = self.player
         if p is None or not p.playing:
             return
@@ -2613,7 +2619,7 @@ class SubtitleApp:
             else:
                 self.video_photo.paste(im)
         self._show_time(t)
-        self.root.after(12, self._tick)
+        self._tick_job = self.root.after(12, self._tick)
 
     def _show_time(self, t=None):
         if self.player is None:
