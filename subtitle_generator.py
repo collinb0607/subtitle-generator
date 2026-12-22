@@ -1832,6 +1832,8 @@ class Timeline(tk.Canvas):
         self.bind("<ButtonRelease-1>", self._release)
 
     def set(self, caps=None, duration=None, playhead=None, selected=-1):
+        only_moved = caps is None and duration is None and selected == -1
+        view = self.view
         if caps is not None:
             self.caps = caps
         if duration is not None:
@@ -1841,7 +1843,10 @@ class Timeline(tk.Canvas):
         if selected != -1:
             self.selected = selected
         self._follow()
-        self.draw()
+        if only_moved and self.view == view and self.find_withtag("playhead"):
+            self._draw_playhead()  # while playing: the rest of the picture is still right
+        else:
+            self.draw()
 
     def _follow(self):
         d = self.duration
@@ -1903,10 +1908,13 @@ class Timeline(tk.Canvas):
             x = self._x(s)
             self.create_line(x, 46, x, 50, fill=t["disabled"])
             self.create_text(x, 57, text=fmt_duration(s), fill=t["muted"], font=(fam, 8))
-        # The playhead.
-        x = self._x(self.playhead)
-        self.create_line(x, 10, x, 48, fill=t["purple"], width=2)
-        self.create_polygon(x - 5, 9, x + 5, 9, x, 15, fill=t["purple"], outline=t["purple"])
+        self._draw_playhead()
+
+    def _draw_playhead(self):
+        purple, x = THEME["purple"], self._x(self.playhead)
+        self.delete("playhead")
+        self.create_line(x, 10, x, 48, fill=purple, width=2, tags="playhead")
+        self.create_polygon(x - 5, 9, x + 5, 9, x, 15, fill=purple, outline=purple, tags="playhead")
 
     def _press(self, e):
         if self.duration <= 0:
