@@ -260,22 +260,26 @@ def probe_media(ffmpeg, path):
 
 def read_audio(ffmpeg, path, check_cancel):
     """The whole soundtrack as 16 kHz mono float32 samples (what Whisper listens to)."""
-    p = subprocess.Popen([ffmpeg, "-nostdin", "-v", "error", "-i", path, "-vn", "-ac", "1", "-ar",
-                          str(SAMPLE_RATE), "-f", "f32le", "pipe:1"], stdout=subprocess.PIPE,
-                         stderr=subprocess.PIPE, **_POPEN_FLAGS)
     chunks = []
-    try:
-        while True:
-            check_cancel()
-            c = p.stdout.read(1 << 20)
-            if not c:
-                break
-            chunks.append(c)
-    finally:
-        if p.poll() is None:
-            p.kill()
-        err = p.stderr.read().decode("utf-8", "replace")
-        p.wait()
+    # The error log goes to a temp file, not a pipe: a damaged file can print more than a pipe
+    # holds, and FFmpeg would then wait for it to be read while we wait for sound.
+    with tempfile.TemporaryFile() as log:
+        p = subprocess.Popen([ffmpeg, "-nostdin", "-v", "error", "-i", path, "-vn", "-ac", "1", "-ar",
+                              str(SAMPLE_RATE), "-f", "f32le", "pipe:1"], stdout=subprocess.PIPE,
+                             stderr=log, **_POPEN_FLAGS)
+        try:
+            while True:
+                check_cancel()
+                c = p.stdout.read(1 << 20)
+                if not c:
+                    break
+                chunks.append(c)
+        finally:
+            if p.poll() is None:
+                p.kill()
+            p.wait()
+            log.seek(0)
+            err = log.read().decode("utf-8", "replace")
     data = b"".join(chunks)
     if not data:
         raise RuntimeError("Couldn't read the sound: " + (err.strip().splitlines() or ["unknown error"])[-1])
